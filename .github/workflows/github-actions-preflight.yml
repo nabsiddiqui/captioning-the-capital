@@ -1,0 +1,72 @@
+name: Preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install jupyter nbformat requests
+
+      - name: Run preflight checks
+        run: |
+          python -c "
+          import json
+          import nbformat
+          from pathlib import Path
+          
+          nb_path = Path('captioning-the-capital.ipynb')
+          with open(nb_path) as f:
+              nb = json.load(f)
+          
+          # Check required tags
+          required_tags = ['title', 'contributor', 'abstract', 'keywords']
+          found_tags = set()
+          
+          for cell in nb['cells']:
+              tags = cell.get('metadata', {}).get('tags', [])
+              found_tags.update(tags)
+          
+          print('# Preflight Report for captioning-the-capital.ipynb')
+          print()
+          print('## Cell Counts')
+          code_cells = sum(1 for c in nb['cells'] if c['cell_type'] == 'code')
+          md_cells = sum(1 for c in nb['cells'] if c['cell_type'] == 'markdown')
+          print(f'- Total cells: {len(nb[\"cells\"])}')
+          print(f'- Code cells: {code_cells}')
+          print(f'- Markdown cells: {md_cells}')
+          print()
+          print('## Tag Check')
+          for tag in required_tags:
+              status = '✓' if tag in found_tags else '✗'
+              print(f'- {tag}: {status}')
+          print()
+          print('## All Found Tags')
+          for tag in sorted(found_tags):
+              print(f'- {tag}')
+          "
+          
+      - name: Generate report
+        run: |
+          echo "Preflight check completed successfully" > report.md
+          
+      - name: Commit report
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add report.md || true
+          git commit -m "Update preflight report" || true
+          git push || true
